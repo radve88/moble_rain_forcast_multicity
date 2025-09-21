@@ -1,0 +1,93 @@
+# analysis.ipynb
+
+# -------------------------
+# 1. Setup
+# -------------------------
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, confusion_matrix
+
+sns.set(style="whitegrid")
+
+# -------------------------
+# 2. Config
+# -------------------------
+CITIES = ["rajkot", "mumbai", "delhi", "ahmedabad"]
+RANGES = ["1y", "5y", "10y"]
+DATA_DIR = "data"  # path where your CSVs are stored
+
+# -------------------------
+# 3. Helper Function
+# -------------------------
+def train_and_eval(city, years):
+    """Train model for given city + time range and return accuracy + confusion matrix."""
+    filepath = f"{DATA_DIR}/{city}_{years}.csv"
+    try:
+        df = pd.read_csv(filepath)
+    except FileNotFoundError:
+        print(f"⚠️ Skipping {city} {years}: file not found")
+        return None, None
+
+    if df.empty or len(df) < 100:
+        print(f"⚠️ Skipping {city} {years}: not enough data ({len(df)} rows)")
+        return None, None
+
+    # Features + labels
+    X = df[["temp","humidity","pressure","wind","cloud"]]
+    y = df["rain"]
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42
+    )
+
+    model = RandomForestClassifier(n_estimators=100, random_state=42)
+    model.fit(X_train, y_train)
+
+    y_pred = model.predict(X_test)
+    acc = accuracy_score(y_test, y_pred)
+    cm = confusion_matrix(y_test, y_pred)
+
+    # Scatter plot
+    plt.scatter(y_test, y_pred, alpha=0.5)
+    plt.xlabel("Actual Rain (0=No, 1=Yes)")
+    plt.ylabel("Predicted Rain (0=No, 1=Yes)")
+    plt.title(f"{city.title()} {years} Scatter Plot")
+    plt.show()
+
+    # Confusion matrix
+    sns.heatmap(cm, annot=True, fmt="d", cmap="Blues")
+    plt.title(f"{city.title()} {years} Confusion Matrix")
+    plt.xlabel("Predicted")
+    plt.ylabel("Actual")
+    plt.show()
+
+    return acc, cm
+
+# -------------------------
+# 4. Run Experiments
+# -------------------------
+results = {}
+
+for city in CITIES:
+    results[city] = {}
+    for years in RANGES:
+        acc, cm = train_and_eval(city, years)
+        if acc is not None:
+            results[city][years] = acc
+
+# -------------------------
+# 5. Compare Accuracy
+# -------------------------
+results_df = pd.DataFrame(results).T
+print(results_df)
+
+results_df.plot(kind="bar", figsize=(8,5))
+plt.title("Model Accuracy by City and Dataset Size")
+plt.ylabel("Accuracy")
+plt.xlabel("City")
+plt.legend(title="Years of Data")
+plt.show()
